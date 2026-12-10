@@ -1,0 +1,30 @@
+services:
+  - type: web
+    name: lamatpassperu
+    runtime: node
+    plan: free
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    envVars:
+      - key: NODE_VERSION
+        value: 22
+      - key: FLIGHTAPI_KEY
+        sync: false
+      - key: BINLOOKUP_API_KEY
+        sync: false
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: TELEGRAM_CHAT_ID
+        sync: false
+      - key: PORCENTAJE_DESCUENTO
+        value: 0
+      - key: USE_MOCK
+        value: true
+      - key: PUBLIC_API_URL
+        sync: false
+      - key: PUBLIC_TICKETS_URL
+        value: /reservar
+      - key: PUBLIC_FOREIGN_REDIRECT_URL
+        sync: false
+      - key: PUBLIC_FORCE_COUNTRY
+        sync: false

@@ -1,10 +1,11 @@
 // @ts-check
 import { defineConfig, envField } from 'astro/config';
-import vercel from '@astrojs/vercel';
+import node from '@astrojs/node';
 import tailwindcss from '@tailwindcss/vite';
 
 export default defineConfig({
-  adapter: vercel({ maxDuration: 60 }),
+  output: 'server',
+  adapter: node({ mode: 'standalone' }),
   server: {
     host: true,
     port: 4322,
