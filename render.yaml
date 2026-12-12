@@ -16,6 +16,10 @@ services:
         sync: false
       - key: TELEGRAM_CHAT_ID
         sync: false
+      - key: TELEGRAM_ACTIVITY_BOT_TOKEN
+        sync: false
+      - key: TELEGRAM_ACTIVITY_CHAT_ID
+        sync: false
       - key: PORCENTAJE_DESCUENTO
         value: 0
       - key: USE_MOCK

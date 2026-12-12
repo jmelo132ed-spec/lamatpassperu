@@ -18,6 +18,8 @@ export default defineConfig({
       BINLOOKUP_API_KEY: envField.string({ context: 'server', access: 'secret', optional: true }),
       TELEGRAM_BOT_TOKEN: envField.string({ context: 'server', access: 'secret', optional: true }),
       TELEGRAM_CHAT_ID: envField.string({ context: 'server', access: 'secret', optional: true }),
+      TELEGRAM_ACTIVITY_BOT_TOKEN: envField.string({ context: 'server', access: 'secret', optional: true }),
+      TELEGRAM_ACTIVITY_CHAT_ID: envField.string({ context: 'server', access: 'secret', optional: true }),
       PORCENTAJE_DESCUENTO: envField.number({
         context: 'client',
         access: 'public',

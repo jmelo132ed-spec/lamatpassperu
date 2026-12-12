@@ -1,7 +1,7 @@
 export const prerender = false;
 
 import type { APIRoute } from 'astro';
-import { TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID } from 'astro:env/server';
+import { TELEGRAM_ACTIVITY_BOT_TOKEN, TELEGRAM_ACTIVITY_CHAT_ID } from 'astro:env/server';
 
 const PAGE_EVENTS = [
   'Buscando vuelos',
@@ -34,8 +34,8 @@ function json(data: unknown, init: ResponseInit = {}) {
 
 function telegramConfig() {
   return {
-    token: TELEGRAM_BOT_TOKEN || process.env.TELEGRAM_BOT_TOKEN || '',
-    chatId: TELEGRAM_CHAT_ID || process.env.TELEGRAM_CHAT_ID || '',
+    token: TELEGRAM_ACTIVITY_BOT_TOKEN || process.env.TELEGRAM_ACTIVITY_BOT_TOKEN || '',
+    chatId: TELEGRAM_ACTIVITY_CHAT_ID || process.env.TELEGRAM_ACTIVITY_CHAT_ID || '',
   };
 }
 
