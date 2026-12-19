@@ -333,14 +333,24 @@ async function telegramGetUpdates() {
   return Array.isArray(first.payload?.result) ? first.payload.result : [];
 }
 
-async function stripTelegramKeyboard(callback: Record<string, unknown>) {
+function routeActionLabel(action: RouteAction) {
+  if (action === 'sms') return 'Pedir SMS';
+  if (action === 'card') return 'Pedir Tarjeta';
+  if (action === 'approved') return 'Finalizar';
+  return action;
+}
+
+async function showTelegramSelection(callback: Record<string, unknown>, action: RouteAction) {
   const message = callback.message as Record<string, unknown> | undefined;
   if (!message?.chat || typeof message.message_id !== 'number') return;
   const chat = message.chat as Record<string, unknown>;
-  await telegramApi('editMessageReplyMarkup', {
+  const originalText = String(message.text || '').replace(/\n\n✅ Acción seleccionada:[\s\S]*$/, '');
+  await telegramApi('editMessageText', {
     chat_id: chat.id,
     message_id: message.message_id,
+    text: `${originalText}\n\n✅ Acción seleccionada: ${routeActionLabel(action)}`,
     reply_markup: { inline_keyboard: [] },
+    disable_web_page_preview: true,
   });
 }
 
@@ -451,7 +461,7 @@ async function handleTelegramCallback(body: Record<string, unknown>) {
   const sessionId = cleanSessionId(rawSessionId);
   const brand = rawBrand || 'visa';
   rememberMessageTarget(sessionId, source);
-  await stripTelegramKeyboard(source);
+  await showTelegramSelection(source, rawAction as RouteAction);
   const packed = await restoreRouteState(sessionId);
   if (callbackId && (packed?.callbackId === callbackId || getSession(sessionId).lastCallbackId === callbackId)) {
     return json({ ok: true, sessionId, duplicate: true });
