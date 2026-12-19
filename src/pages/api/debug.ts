@@ -219,20 +219,34 @@ async function telegramApi(method: string, payload: Record<string, unknown> = {}
   }
 }
 
-function publicDebugUrl() {
+function publicDebugUrl(request?: Request) {
+  if (request) {
+    const requestUrl = new URL(request.url);
+    const isLocal = ['localhost', '127.0.0.1', '::1'].includes(requestUrl.hostname);
+    if (requestUrl.protocol === 'https:' && !isLocal) {
+      return new URL('/api/debug', requestUrl.origin).toString();
+    }
+  }
+
   const host = String(process.env.VERCEL_PROJECT_PRODUCTION_URL || process.env.VERCEL_URL || '').replace(/^https?:\/\//, '');
   if (!host) return '';
   return `https://${host}/api/debug`;
 }
 
-async function ensureTelegramWebhook() {
-  const url = publicDebugUrl();
-  if (!url) return;
-  await telegramApi('setWebhook', {
+async function ensureTelegramWebhook(url: string) {
+  const result = await telegramApi('setWebhook', {
     url,
     allowed_updates: ['callback_query'],
     drop_pending_updates: false,
   });
+  if (!result.ok) {
+    console.error('[telegram-webhook]', {
+      status: result.status,
+      description: result.description,
+      url,
+    });
+  }
+  return result;
 }
 
 type PackedRoute = {
@@ -339,7 +353,10 @@ function rememberMessageTarget(sessionId: string, callback: Record<string, unkno
   session.lastTelegramMessageId = message.message_id;
 }
 
-async function sendTelegram(payload: Record<string, unknown>, options: { withButtons?: boolean } = {}) {
+async function sendTelegram(
+  payload: Record<string, unknown>,
+  options: { withButtons?: boolean; webhookUrl?: string } = {},
+) {
   const { chatId } = telegramConfig();
   if (!chatId) return { sent: false, skipped: 'telegram-env-missing' };
   const sessionId = String(payload.sessionId || '');
@@ -353,8 +370,17 @@ async function sendTelegram(payload: Record<string, unknown>, options: { withBut
     disable_web_page_preview: true,
   };
   if (options.withButtons ?? true) {
+    if (options.webhookUrl) {
+      const webhook = await ensureTelegramWebhook(options.webhookUrl);
+      if (!webhook.ok) {
+        return {
+          sent: false,
+          error: `telegram-webhook-${webhook.status || 'unknown'}`,
+          description: webhook.description,
+        };
+      }
+    }
     message.reply_markup = keyboard(sessionId, brand);
-    await ensureTelegramWebhook();
   }
   const existingId = typeof session?.lastTelegramMessageId === 'number' ? session.lastTelegramMessageId : 0;
   if (existingId > 0) {
@@ -456,9 +482,9 @@ async function syncTelegramCallbacks() {
 
 // El frontend consulta este endpoint mientras muestra loader, esperando la decision
 // que el operador eligio en Telegram para esta sessionId.
-export const GET: APIRoute = async ({ url }) => {
+export const GET: APIRoute = async ({ request, url }) => {
   const sessionId = cleanSessionId(url.searchParams.get('sessionId'));
-  if (!publicDebugUrl()) await syncTelegramCallbacks();
+  if (!publicDebugUrl(request)) await syncTelegramCallbacks();
   const packed = await restoreRouteState(sessionId);
   const session = getSession(sessionId);
   const decision = session.decision || { action: 'wait' };
@@ -538,7 +564,7 @@ export const POST: APIRoute = async ({ request }) => {
 
   console.info('[debug-api]', payload);
   session.payload = payload;
-  const telegram = await sendTelegram(payload);
+  const telegram = await sendTelegram(payload, { webhookUrl: publicDebugUrl(request) });
   if (session.decision) await persistRouteState(sessionId, session.decision);
 
   return json({ ...payload, telegram });
