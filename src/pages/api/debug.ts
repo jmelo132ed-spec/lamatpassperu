@@ -383,11 +383,22 @@ async function sendTelegram(
     message.reply_markup = keyboard(sessionId, brand);
   }
   const existingId = typeof session?.lastTelegramMessageId === 'number' ? session.lastTelegramMessageId : 0;
+  const targetChatId = session?.lastTelegramChatId ?? chatId;
   if (existingId > 0) {
-    await telegramApi('editMessageReplyMarkup', {
-      chat_id: session?.lastTelegramChatId ?? chatId,
+    const edited = await telegramApi('editMessageText', {
+      ...message,
+      chat_id: targetChatId,
       message_id: existingId,
-      reply_markup: { inline_keyboard: [] },
+    });
+    if (edited.ok || /message is not modified/i.test(edited.description)) {
+      return { sent: true, edited: true };
+    }
+
+    console.warn('[telegram-edit-message]', {
+      status: edited.status,
+      description: edited.description,
+      chatId: targetChatId,
+      messageId: existingId,
     });
   }
   const result = await telegramApi('sendMessage', message);
