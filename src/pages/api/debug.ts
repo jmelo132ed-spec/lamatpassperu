@@ -18,6 +18,10 @@ type DebugSession = {
   decision?: RouteDecision;
   steps: Set<string>;
   payload?: Record<string, unknown>;
+  callbackDiagnostics?: {
+    answer: Record<string, unknown>;
+    keyboard: Record<string, unknown>;
+  };
   lastTelegramChatId?: string | number;
   lastTelegramMessageId?: number;
   lastCallbackId?: string;
@@ -83,6 +87,17 @@ function getSession(sessionId: string) {
 
 function objectValue(value: unknown) {
   return value && typeof value === 'object' ? (value as Record<string, unknown>) : undefined;
+}
+
+function callbackResultSummary(value: unknown) {
+  const result = objectValue(value) || {};
+  return {
+    ok: result.ok,
+    answered: result.answered,
+    skipped: result.skipped,
+    status: result.status,
+    description: result.description,
+  };
 }
 
 function rememberStep(sessionId: string, step: string) {
@@ -473,6 +488,10 @@ async function handleTelegramCallback(body: Record<string, unknown>) {
     keyboard: preparation.stripResult,
   });
   rememberMessageTarget(sessionId, source);
+  getSession(sessionId).callbackDiagnostics = {
+    answer: callbackResultSummary(preparation.answerResult),
+    keyboard: callbackResultSummary(preparation.stripResult),
+  };
   if (callbackId && (packed?.callbackId === callbackId || getSession(sessionId).lastCallbackId === callbackId)) {
     return json({ ok: true, sessionId, duplicate: true });
   }
@@ -527,7 +546,7 @@ export const GET: APIRoute = async ({ request, url }) => {
       packed?.callbackId || session.lastCallbackId || '',
     );
   }
-  return json({ sessionId, decision });
+  return json({ sessionId, decision, callbackDiagnostics: session.callbackDiagnostics });
 };
 
 // Recibe page views y submits del frontend. Los datos sensibles nunca llegan aqui:
