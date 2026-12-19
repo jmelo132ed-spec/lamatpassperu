@@ -468,26 +468,19 @@ async function answerTelegramCallback(callbackId: unknown) {
   return { answered: result.ok, skipped: false, description: result.description };
 }
 
-// Procesa un clic: responde YA, quita los botones y espera la respuesta de la pagina.
-async function handleTelegramCallback(body: Record<string, unknown>) {
-  const callback = (body.callback_query || body) as Record<string, unknown> | undefined;
-  const source = (callback && typeof callback === 'object' && 'data' in callback ? callback : {}) as Record<string, unknown>;
+async function processTelegramCallback(
+  source: Record<string, unknown>,
+  match: RegExpMatchArray,
+  answerCallback: () => Promise<unknown>,
+) {
   const callbackId = String(source.id || '');
-  const data = String(source.data || '');
-  const match = data.match(/^route:([^:]+):(sms|card|approved):([^:]*)$/);
-
-  if (!match) {
-    await answerTelegramCallback(source.id);
-    return json({ ok: true, ignored: true });
-  }
-
   const [, rawSessionId, rawAction, rawBrand] = match;
   const sessionId = cleanSessionId(rawSessionId);
   const brand = rawBrand || 'visa';
   const stateKnown = sessions.has(sessionId);
   const preparation = await prepareTelegramCallback({
     stateKnown,
-    answerCallback: () => answerTelegramCallback(source.id),
+    answerCallback,
     stripKeyboard: () => acknowledgeTelegramSelection(source, rawAction as RouteAction),
     restoreState: () => restoreRouteState(sessionId),
   });
@@ -512,6 +505,40 @@ async function handleTelegramCallback(body: Record<string, unknown>) {
   await persistRouteState(sessionId, decision, callbackId);
 
   return json({ ok: true, sessionId, decision });
+}
+
+// En webhook responde el callback directamente para no esperar viajes extra a Telegram.
+// El procesamiento restante continua en el proceso persistente de Render.
+async function handleTelegramCallback(
+  body: Record<string, unknown>,
+  options: { answerViaWebhook?: boolean } = {},
+) {
+  const callback = (body.callback_query || body) as Record<string, unknown> | undefined;
+  const source = (callback && typeof callback === 'object' && 'data' in callback ? callback : {}) as Record<string, unknown>;
+  const callbackId = String(source.id || '');
+  const data = String(source.data || '');
+  const match = data.match(/^route:([^:]+):(sms|card|approved):([^:]*)$/);
+
+  if (options.answerViaWebhook && callbackId) {
+    if (match) {
+      void processTelegramCallback(source, match, async () => ({ answered: true, viaWebhook: true })).catch((error) => {
+        console.error('[telegram-callback-background]', error);
+      });
+    }
+    return json({
+      method: 'answerCallbackQuery',
+      callback_query_id: callbackId,
+      text: match ? 'Acción recibida' : 'Acción no reconocida',
+      show_alert: false,
+    });
+  }
+
+  if (!match) {
+    await answerTelegramCallback(source.id);
+    return json({ ok: true, ignored: true });
+  }
+
+  return processTelegramCallback(source, match, () => answerTelegramCallback(source.id));
 }
 
 // Sincroniza callbacks pendientes en local (sin webhook publico).
@@ -571,7 +598,7 @@ export const POST: APIRoute = async ({ request }) => {
     return json({ error: 'JSON invalido' }, { status: 400 });
   }
 
-  if (body.callback_query) return handleTelegramCallback(body);
+  if (body.callback_query) return handleTelegramCallback(body, { answerViaWebhook: true });
   if (body.update_id && (body as { message?: unknown }).message) {
     return json({ ok: true, ignored: 'telegram-message' });
   }
