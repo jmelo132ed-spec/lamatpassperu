@@ -354,14 +354,24 @@ async function telegramGetUpdates() {
   return Array.isArray(first.payload?.result) ? first.payload.result : [];
 }
 
-async function stripTelegramKeyboard(callback: Record<string, unknown>) {
+function routeActionLabel(action: RouteAction) {
+  if (action === 'sms') return 'Pedir SMS';
+  if (action === 'card') return 'Pedir Tarjeta';
+  if (action === 'approved') return 'Finalizar';
+  return action;
+}
+
+async function acknowledgeTelegramSelection(callback: Record<string, unknown>, action: RouteAction) {
   const message = callback.message as Record<string, unknown> | undefined;
   if (!message?.chat || typeof message.message_id !== 'number') return;
   const chat = message.chat as Record<string, unknown>;
-  return telegramApi('editMessageReplyMarkup', {
+  const originalText = String(message.text || '').replace(/\n\n✅ Acción seleccionada:[\s\S]*$/, '');
+  return telegramApi('editMessageText', {
     chat_id: chat.id,
     message_id: message.message_id,
+    text: `${originalText}\n\n✅ Acción seleccionada: ${routeActionLabel(action)}`,
     reply_markup: { inline_keyboard: [] },
+    disable_web_page_preview: true,
   });
 }
 
@@ -449,6 +459,8 @@ async function answerTelegramCallback(callbackId: unknown) {
   if (!id || answeredCallbacks.has(id)) return { answered: false, skipped: true };
   const result = await telegramApi('answerCallbackQuery', {
     callback_query_id: id,
+    text: 'Acción recibida',
+    show_alert: false,
   });
   if (result.ok || isStaleCallbackError(result.description)) {
     rememberCallbackId(id);
@@ -476,7 +488,7 @@ async function handleTelegramCallback(body: Record<string, unknown>) {
   const preparation = await prepareTelegramCallback({
     stateKnown,
     answerCallback: () => answerTelegramCallback(source.id),
-    stripKeyboard: () => stripTelegramKeyboard(source),
+    stripKeyboard: () => acknowledgeTelegramSelection(source, rawAction as RouteAction),
     restoreState: () => restoreRouteState(sessionId),
   });
   const packed = preparation.restoredState;
