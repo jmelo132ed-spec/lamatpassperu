@@ -11,11 +11,11 @@ export async function prepareTelegramCallback<T>({
   stripKeyboard,
   restoreState,
 }: CallbackPreparation<T>) {
-  const [, , restoredState] = await Promise.all([
+  const [answerResult, stripResult, restoredState] = await Promise.all([
     answerCallback(),
     stripKeyboard(),
     stateKnown ? Promise.resolve(undefined) : restoreState(),
   ]);
 
-  return restoredState;
+  return { answerResult, stripResult, restoredState };
 }

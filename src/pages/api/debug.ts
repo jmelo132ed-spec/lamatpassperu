@@ -343,7 +343,7 @@ async function stripTelegramKeyboard(callback: Record<string, unknown>) {
   const message = callback.message as Record<string, unknown> | undefined;
   if (!message?.chat || typeof message.message_id !== 'number') return;
   const chat = message.chat as Record<string, unknown>;
-  await telegramApi('editMessageReplyMarkup', {
+  return telegramApi('editMessageReplyMarkup', {
     chat_id: chat.id,
     message_id: message.message_id,
     reply_markup: { inline_keyboard: [] },
@@ -458,11 +458,19 @@ async function handleTelegramCallback(body: Record<string, unknown>) {
   const sessionId = cleanSessionId(rawSessionId);
   const brand = rawBrand || 'visa';
   const stateKnown = sessions.has(sessionId);
-  const packed = await prepareTelegramCallback({
+  const preparation = await prepareTelegramCallback({
     stateKnown,
     answerCallback: () => answerTelegramCallback(source.id),
     stripKeyboard: () => stripTelegramKeyboard(source),
     restoreState: () => restoreRouteState(sessionId),
+  });
+  const packed = preparation.restoredState;
+  console.info('[telegram-callback-preparation]', {
+    sessionId,
+    callbackId,
+    stateKnown,
+    answer: preparation.answerResult,
+    keyboard: preparation.stripResult,
   });
   rememberMessageTarget(sessionId, source);
   if (callbackId && (packed?.callbackId === callbackId || getSession(sessionId).lastCallbackId === callbackId)) {

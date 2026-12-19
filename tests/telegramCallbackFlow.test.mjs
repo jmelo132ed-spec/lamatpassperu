@@ -40,13 +40,17 @@ test('starts independent Telegram operations in parallel', async () => {
   strip.resolve({ stripped: true });
   restore.resolve({ callbackId: 'callback-1' });
 
-  assert.deepEqual(await preparation, { callbackId: 'callback-1' });
+  assert.deepEqual(await preparation, {
+    answerResult: { answered: true },
+    stripResult: { stripped: true },
+    restoredState: { callbackId: 'callback-1' },
+  });
 });
 
 test('skips the Telegram state lookup when Render already has the session', async () => {
   let restoreCalls = 0;
 
-  const restored = await prepareTelegramCallback({
+  const preparation = await prepareTelegramCallback({
     stateKnown: true,
     answerCallback: async () => ({ answered: true }),
     stripKeyboard: async () => ({ stripped: true }),
@@ -57,7 +61,7 @@ test('skips the Telegram state lookup when Render already has the session', asyn
   });
 
   assert.equal(restoreCalls, 0);
-  assert.equal(restored, undefined);
+  assert.equal(preparation.restoredState, undefined);
 });
 
 test('finishes near the slowest operation instead of their combined duration', async () => {
